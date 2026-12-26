@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@severo_bo/us-atlas-2023": "4.0.0",
+    "topojson-client": "3.1.0",
+    "topojson-server": "3.0.1",
+    "us-atlas": "3.0.1"
+  }
+}

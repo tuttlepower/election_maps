@@ -1,0 +1,35 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; font: 14px/1.4 system-ui, sans-serif; color: #222; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 8px 14px; border-bottom: 1px solid #ccc; }
+h1 { margin: 0; font-size: 18px; }
+#years { display: flex; }
+#years a { padding: 5px 11px; border: 1px solid #aaa; margin-left: -1px; color: #222; text-decoration: none; }
+#years a:hover { background: #eee; }
+#years a[aria-current] { background: #333; border-color: #333; color: #fff; }
+#national { margin: 0; font-variant-numeric: tabular-nums; }
+.dem { color: #1a1ad6; }
+.rep { color: #c80000; }
+
+main { position: relative; flex: 1; min-height: 0; }
+#map { position: absolute; inset: 0; background: #f4f4f2; }
+.panel { position: absolute; z-index: 800; margin: 0; padding: 8px 10px; background: #fff; border: 1px solid #bbb; border-radius: 4px; pointer-events: none; }
+#info { top: 10px; right: 10px; max-width: 60vw; }
+#legend { left: 10px; bottom: 10px; font-size: 12px; }
+#legend .row { display: flex; gap: 6px; }
+#key { border: 1px solid #333; }
+.votes { display: flex; flex-direction: column; justify-content: space-between; }
+.margin { display: flex; justify-content: space-between; width: 130px; margin-top: 3px; font-size: 11px; }
+
+.leaflet-popup-content table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.leaflet-popup-content td { padding: 2px 10px 2px 0; }
+.leaflet-popup-content td + td { text-align: right; }
+.leaflet-popup-content .note { max-width: 220px; margin: 6px 0 0; color: #555; }
+
+@media (max-width: 600px) {
+  header { padding: 6px 8px; gap: 6px 10px; }
+  #years a { padding: 5px 8px; }
+  #national { width: 100%; font-size: 12px; }
+  #legend { bottom: 22px; }
+}
