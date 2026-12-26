@@ -16,7 +16,8 @@ import pandas as pd
 
 BASE = "https://www.callthemap.com/results/data/2026"
 OUT = Path(__file__).resolve().parent.parent / "data" / "callthemap_2026.csv"
-KEEP = ["race_id", "state", "office", "fips", "party_a", "votes_a", "party_b", "votes_b",
+KEEP = ["race_id", "state", "office", "fips", "candidate_a", "party_a", "votes_a",
+        "candidate_b", "party_b", "votes_b",
         "total_votes", "finished", "count_updated_utc", "count_note"]
 
 

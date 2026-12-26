@@ -31,7 +31,7 @@ To add an election, load it in `scripts/build_results.py`, then extend `OFFICES`
 2. moves old or non-county codes to today's county using `CROSSWALK`, and stops on any code it can't place
 3. applies the corrections listed under [Data notes](#data-notes)
 4. works out the upper fence, and flags counties whose turnout looks wrong
-5. writes `data/results/{office}-{year}.json`, which is all the page loads besides the county shapes
+5. writes `data/results/{office}-{year}.json`, which the map is drawn from, and `data/candidates/{office}-{year}.json`, the names and votes for the popups, loaded afterwards
 
 ## Sources
 
@@ -39,7 +39,7 @@ To add an election, load it in `scripts/build_results.py`, then extend `OFFICES`
 |---|---|---|
 | President 2000–2020 | [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/VOQCHQ) | `countypres_2000-2020.csv` |
 | President 2024; Vermont 2020 | [Tony McGovern](https://github.com/tonmcg/US_County_Level_Election_Results_08-24) (MIT License), collected from news sites | `2024_US_County_Level_Presidential_Results.csv`, `2020_…csv` |
-| President 1992–1996; Senate and House 1990–2024 | Paul Heideman, [U.S. county-level election results, 1990–2024, v1.0.0](https://doi.org/10.5281/zenodo.22976553) (CC BY 4.0), built from state records, MIT, OpenElections and others | `heideman_1990-2024.csv.gz`, summed from the candidate-level table by `scripts/fetch_heideman.py` |
+| President 1992–1996; Senate and House 1990–2024 | Paul Heideman, [U.S. county-level election results, 1990–2024, v1.0.0](https://doi.org/10.5281/zenodo.22976553) (CC BY 4.0), built from state records, MIT, OpenElections and others | `heideman_1990-2024.csv.gz`, the candidate-level table with names tidied, written by `scripts/fetch_heideman.py` |
 | Senate and House 2026 | [Call the Map](https://www.callthemap.com/results/data) (CC BY 4.0), read from state election offices, with some states via [civicAPI](https://civicapi.org) | `callthemap_2026.csv` (Senate and House rows, columns trimmed), written by `scripts/fetch_2026.py` |
 
 - County shapes (`counties.json`) are Census Bureau boundaries, via [us-atlas](https://github.com/topojson/us-atlas) and [us-atlas-2023](https://github.com/severo/us-atlas-2023).
@@ -65,7 +65,8 @@ Coverage
 - House results are missing for a few states in the 1990s (Pennsylvania 1990 and 1992, Texas 1990, Michigan and Mississippi 1996, Ohio 1998) and wherever an unopposed seat had no ballot.
 
 - Senate and House 2026 name only the top two candidates per race in each county. Lower-placed major-party candidates are therefore in Other: Alani Bankhead (D) in Montana's Senate race (12%), and several in Louisiana's 1st, 3rd and 4th House districts.
-- Some sources don't list minor candidates separately. There, Other is ranked as if it were one candidate.
+- Some sources don't list minor candidates separately. There, Other is ranked as if it were one candidate. For president that includes Ross Perot (1992 and 1996), Gary Johnson and Jill Stein (2012 and 2016), among others.
+- Popups leave Senate and House candidates under 1% of their race in Other. They show party totals only where the names don't add up to the county's result.
 
 Geography
 

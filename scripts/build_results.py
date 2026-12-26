@@ -55,24 +55,54 @@ def load_mcgovern(year: int) -> pd.DataFrame:
 
 
 def load_heideman() -> pd.DataFrame:
-    return pd.read_csv(DATA / "heideman_1990-2024.csv.gz", dtype={"county_fips": str}).rename(
-        columns={"county_fips": "fips", "dem_votes": "dem",
-                 "rep_votes": "rep", "total_votes": "total"})
+    """One row per candidate, race and county, written by fetch_heideman.py."""
+    raw = pd.read_csv(DATA / "heideman_1990-2024.csv.gz",
+                      dtype={"county_fips": str, "district": str},
+                      keep_default_na=False).rename(columns={"county_fips": "fips"})
+    raw["race"] = raw["state_po"] + raw["district"] + raw["stage"].map({"general": "", "runoff": "r"})
+    return raw
+
+
+def summarize(candidates: pd.DataFrame) -> pd.DataFrame:
+    """County totals. `best_other` is the strongest candidate outside the two
+    parties in each race, so that they are not ranked as if they were one."""
+    votes, party = candidates["votes"], candidates["party"]
+    columns = pd.DataFrame({
+        "fips": candidates["fips"],
+        "dem": votes.where(party == "D", 0),
+        "rep": votes.where(party == "R", 0),
+        "total": votes,
+    })
+    out = aggregate(columns)
+    other = candidates[~party.isin(["D", "R"])]
+    best = (other.groupby(["race", "fips", "candidate"])["votes"].sum()
+            .groupby(["race", "fips"]).max().rename("best_other").reset_index())
+    out["best_other"] = aggregate(best.assign(dem=0, rep=0, total=0))["best_other"]
+    return out.fillna({"best_other": 0})
 
 
 def load_2026(office: str) -> pd.DataFrame:
-    """Each row names a race's two leading candidates, who can share a party."""
+    """Like load_heideman. Each source row names a race's two leading candidates,
+    who can share a party; everyone else is unnamed."""
     raw = pd.read_csv(DATA / "callthemap_2026.csv", dtype={"fips": str})
-    raw = raw[raw["office"] == office].fillna({"votes_b": 0}).rename(columns={"total_votes": "total"})
-    for column, party in (("dem", "D"), ("rep", "R")):
-        raw[column] = (raw["votes_a"].where(raw["party_a"] == party, 0)
-                       + raw["votes_b"].where(raw["party_b"] == party, 0))
-    # The strongest candidate outside the two parties: one of the two named, if any.
-    named = pd.Series(0, index=raw.index)
-    for side in "ab":
-        named = named + raw[f"votes_{side}"].where(~raw[f"party_{side}"].isin(["D", "R"]), 0)
-    raw["best_other"] = named.where(named > 0, raw["total"] - raw["votes_a"] - raw["votes_b"])
-    return raw[["fips", *COLS, "best_other"]]
+    raw = raw[raw["office"] == office].fillna({"votes_b": 0})
+    named = [pd.DataFrame({"candidate": raw[f"candidate_{x}"], "party": raw[f"party_{x}"],
+                           "votes": raw[f"votes_{x}"], "race": raw["race_id"], "fips": raw["fips"]})
+             for x in "ab"]
+    rest = raw["total_votes"] - raw["votes_a"] - raw["votes_b"]
+    rows = pd.concat([*named, named[0].assign(candidate="", party="", votes=rest)])
+    rows = rows.dropna(subset="candidate")
+    rows["party"] = rows["party"].replace("O", "")
+    if office == "House":
+        # The third-placed Democrat is not named, so use the certified statewide result.
+        alaska = pd.DataFrame({
+            "candidate": ["Nick Begich III", "Bill Hill", "Eric Hafner", ""],
+            "party": ["R", "I", "D", ""],
+            "votes": [136_402, 119_899, 22_734, 7_983],
+        }).assign(race="AK-AL", fips=ALASKA)
+        rows = pd.concat([rows[rows["race"] != "AK-AL"], alaska])
+    rows["district"] = rows["race"].str.extract(r"^\w\w-(\d+|AL)$")[0].replace("AL", "00").fillna("")
+    return rows.assign(stage="general", votes=rows["votes"].astype(int))
 
 
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
@@ -89,10 +119,16 @@ def patch(target: pd.DataFrame, source: pd.DataFrame, prefix: str) -> None:
     target.loc[rows.index, COLS] = rows[COLS]
 
 
-def build() -> Results:
-    heideman = load_heideman()
-    results = {(office, int(year)): aggregate(g)
-               for (office, year), g in heideman.groupby(["office", "year"])}
+def load_candidates() -> dict[tuple[str, int], pd.DataFrame]:
+    candidates = {(office, int(year)): g
+                  for (office, year), g in load_heideman().groupby(["office", "year"])}
+    for office in ("senate", "house"):
+        candidates[office, 2026] = load_2026(office.title())
+    return candidates
+
+
+def build(candidates: dict[tuple[str, int], pd.DataFrame]) -> Results:
+    results = {key: summarize(g) for key, g in candidates.items()}
 
     # MIT and McGovern also cover Alaska, Hawaii, DC and Kansas City, so they are
     # the base for president from 2000. Known errors are patched below.
@@ -126,12 +162,6 @@ def build() -> Results:
     # Jackson County, MO: add the Kansas City votes, from MIT's 2024 Senate file.
     results["senate", 2024].loc["29095", COLS] += [95_675, 24_524, 123_940]
 
-    results["senate", 2026] = aggregate(load_2026("Senate"))
-    results["house", 2026] = aggregate(load_2026("House"))
-    # The county rows name only the top two candidates, which hides Alaska's
-    # third-placed Democrat. These are the certified statewide totals.
-    results["house", 2026].loc[ALASKA] = [22_734, 136_402, 287_018, 119_899]
-
     for (office, year), df in results.items():
         if office == "president" and "best_other" not in df:
             df["best_other"] = alt[year]["best_other"]
@@ -155,6 +185,67 @@ def find_suspect(results: Results) -> dict[tuple[str, int], list[str]]:
     return suspect
 
 
+def ordinal(n: int) -> str:
+    suffix = "th" if n % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
+def race_label(district: str, stage: str) -> str:
+    label = "At large" if district == "00" else f"{ordinal(int(district))} District" if district else ""
+    return f"{label} runoff".strip() if stage == "runoff" else label
+
+
+def name_candidates(rows: pd.DataFrame, result: pd.DataFrame, office: str) -> dict:
+    """Named candidates by race, and their votes in each county.
+
+    Candidates under 1% of their race stay unnamed. A county is left out when its
+    names do not add up to its result, because the result came from elsewhere."""
+    rows = rows.assign(fips=rows["fips"].replace(CROSSWALK))
+    rows.loc[rows["fips"].str.startswith("02"), "fips"] = ALASKA
+    if office == "president":  # nominees are in map.js; other sources supply their votes
+        rows = rows[~rows["party"].isin(["D", "R"])].assign(race="US")
+    races, counties = [], {}
+    totals = result[COLS].astype(int).to_dict("index")
+    rows = rows.groupby(["race", "district", "stage", "fips", "candidate", "party"], as_index=False)["votes"].sum()
+    for (_, district, stage), race in rows.groupby(["race", "district", "stage"]):
+        everyone, by_county = {}, {}
+        for fips, candidate, party, votes in zip(race["fips"], race["candidate"], race["party"], race["votes"].tolist()):
+            everyone[candidate, party] = everyone.get((candidate, party), 0) + votes
+            by_county.setdefault(fips, {})[candidate, party] = votes
+        least = 0 if office == "president" else 0.01 * sum(everyone.values())
+        names = sorted((k for k, v in everyone.items() if k[0] and v and v >= least), key=lambda k: -everyone[k])
+        if not names:
+            continue
+        races.append([race_label(district, stage), [list(key) for key in names]])
+        for fips, votes in by_county.items():
+            total = sum(votes.values())
+            if total and fips in totals:
+                counties.setdefault(fips, []).append(
+                    [len(races) - 1, *(votes.get(key, 0) for key in names), total])
+    dropped = []
+    for fips, entries in list(counties.items()):
+        row = totals[fips]
+        if office == "president":
+            fits = sum(entries[0][1:-1]) <= row["total"] - row["dem"] - row["rep"]
+        else:
+            # A few states have stray votes with no district.
+            spare = row["total"] - sum(e[-1] for e in entries)
+            fits = 0 <= spare <= 0.01 * row["total"]
+            if fits and len(entries) == 1:
+                entries[0][-1] = row["total"]
+        parties = [party for _, party in races[entries[0][0]][1]]
+        if not fits and len(entries) == 1 and parties.count("D") == parties.count("R") == 1:
+            # One Democrat and one Republican, so the result says who got what.
+            votes = [row["dem"] if p == "D" else row["rep"] if p == "R" else 0 for p in parties]
+            counties[fips] = [[entries[0][0], *votes, row["total"]]]
+        elif not fits:
+            dropped.append(fips)
+            del counties[fips]
+    if dropped:
+        print("   no names:", " ".join(dropped))
+    return {"races": races, "counties": counties}
+
+
 def county_row(row) -> list[int]:
     """[dem, rep, total], plus the best other candidate where that affects the
     ranking and differs from the sum of all others."""
@@ -166,12 +257,18 @@ def county_row(row) -> list[int]:
 def main() -> None:
     topo = json.loads((DATA / "counties.json").read_text())
     shapes = {g["id"] for o in topo["objects"].values() for g in o["geometries"]}
-    out = DATA / "results"
-    out.mkdir(exist_ok=True)
-    for stale in out.glob("*.json"):
-        stale.unlink()
+    folders = {name: DATA / name for name in ("results", "candidates")}
+    for folder in folders.values():
+        folder.mkdir(exist_ok=True)
+        for stale in folder.glob("*.json"):
+            stale.unlink()
 
-    results = build()
+    def write(folder: str, office: str, year: int, payload: dict) -> None:
+        text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+        (folders[folder] / f"{office}-{year}.json").write_text(text, encoding="utf-8")
+
+    candidates = load_candidates()
+    results = build(candidates)
     suspect = find_suspect(results)
     for (office, year), df in sorted(results.items()):
         unknown = sorted(set(df.index) - shapes - {""})
@@ -185,7 +282,8 @@ def main() -> None:
             "counties": {row.Index: county_row(row) for row in mapped.itertuples()},
             "check": [f for f in suspect[office, year] if f in mapped.index],
         }
-        (out / f"{office}-{year}.json").write_text(json.dumps(payload, separators=(",", ":")))
+        write("results", office, year, payload)
+        write("candidates", office, year, name_candidates(candidates[office, year], df, office))
         print(office, year, f"{len(mapped)} counties", payload["national"], f"{len(payload['check'])} to check")
 
 
