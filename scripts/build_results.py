@@ -60,9 +60,14 @@ def load_heideman() -> pd.DataFrame:
                  "rep_votes": "rep", "total_votes": "total"})
 
 
-def load_senate_2026() -> pd.DataFrame:
-    """Written by fetch_senate_2026.py."""
-    return pd.read_csv(DATA / "senate_2026.csv", dtype={"fips": str})[["fips", *COLS]]
+def load_2026(office: str) -> pd.DataFrame:
+    """Each row names a race's two leading candidates, who can share a party."""
+    raw = pd.read_csv(DATA / "callthemap_2026.csv", dtype={"fips": str})
+    raw = raw[raw["office"] == office].fillna({"votes_b": 0}).rename(columns={"total_votes": "total"})
+    for column, party in (("dem", "D"), ("rep", "R")):
+        raw[column] = (raw["votes_a"].where(raw["party_a"] == party, 0)
+                       + raw["votes_b"].where(raw["party_b"] == party, 0))
+    return raw[["fips", *COLS]]
 
 
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
@@ -116,7 +121,8 @@ def build() -> Results:
     # Jackson County, MO: add the Kansas City votes, from MIT's 2024 Senate file.
     results["senate", 2024].loc["29095", COLS] += [95_675, 24_524, 123_940]
 
-    results["senate", 2026] = aggregate(load_senate_2026())
+    results["senate", 2026] = aggregate(load_2026("Senate"))
+    results["house", 2026] = aggregate(load_2026("House"))
     return results
 
 

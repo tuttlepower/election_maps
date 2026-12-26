@@ -17,7 +17,7 @@
   const OFFICES = {
     president: { label: 'President', years: Object.keys(TICKETS).map(Number) },
     senate: { label: 'Senate', years: everyTwoYears(1990, 2026) },
-    house: { label: 'House', years: everyTwoYears(1990, 2024) },
+    house: { label: 'House', years: everyTwoYears(1990, 2026) },
   };
   const DEFAULT = { office: 'president', year: 2024 };
 
@@ -27,7 +27,8 @@
     house: 'Some races had only one major party. Alaska and Hawaii are not in the source.',
     'president-1992': 'Alaska, Hawaii and DC are not in the source.',
     'president-1996': 'Alaska, Hawaii and DC are not in the source.',
-    'senate-2026': 'Preliminary: 26 of 35 states, some with counties missing. Ten states, including Colorado and Alaska, are partial counts from November 6.',
+    'senate-2026': 'Not final in every state. Includes the Florida and Ohio special elections.',
+    'house-2026': 'Not final in every state. Some races had only one major party.',
   };
 
   const ALASKA = '02000';
@@ -75,7 +76,7 @@
   const map = L.map('map', { preferCanvas: true, center: [39.09, -95.71], zoom: innerWidth < 600 ? 3 : 5, minZoom: 3 });
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
     maxZoom: 16,
-    attribution: 'Tiles &copy; Esri | Results: <a href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</a>, <a href="https://doi.org/10.5281/zenodo.22976553">P. Heideman</a>, <a href="https://github.com/tuttlepower/election_maps#sources">others</a>',
+    attribution: 'Tiles &copy; Esri | Results: <a href="https://doi.org/10.7910/DVN/VOQCHQ">MIT Election Lab</a>, <a href="https://doi.org/10.5281/zenodo.22976553">P. Heideman</a>, <a href="https://github.com/tonmcg/US_County_Level_Election_Results_08-24">T. McGovern</a>, <a href="https://www.callthemap.com/results">Call the Map</a>, <a href="https://civicapi.org">civicAPI</a>',
   }).addTo(map);
 
   let current; // { office, year, fence, national, counties, check }
@@ -106,7 +107,7 @@
     const { office, year, check } = current;
     const found = [];
     if (NOTES[id]) found.push(NOTES[id]);
-    if (id === '29095' && ((office === 'house' && year >= 2000) || (office === 'senate' && year >= 2004 && year < 2024))) {
+    if (id === '29095' && ((office === 'house' && year >= 2000 && year < 2026) || (office === 'senate' && year >= 2004 && year < 2024))) {
       found.push('Votes cast in Kansas City are missing from the source.');
     } else if (check.includes(id)) {
       found.push('This vote count is out of line with the county’s usual turnout. The race may have been uncontested, or the source may be wrong.');
