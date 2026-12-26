@@ -67,7 +67,12 @@ def load_2026(office: str) -> pd.DataFrame:
     for column, party in (("dem", "D"), ("rep", "R")):
         raw[column] = (raw["votes_a"].where(raw["party_a"] == party, 0)
                        + raw["votes_b"].where(raw["party_b"] == party, 0))
-    return raw[["fips", *COLS]]
+    # The strongest candidate outside the two parties: one of the two named, if any.
+    named = pd.Series(0, index=raw.index)
+    for side in "ab":
+        named = named + raw[f"votes_{side}"].where(~raw[f"party_{side}"].isin(["D", "R"]), 0)
+    raw["best_other"] = named.where(named > 0, raw["total"] - raw["votes_a"] - raw["votes_b"])
+    return raw[["fips", *COLS, "best_other"]]
 
 
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
@@ -75,13 +80,13 @@ def aggregate(df: pd.DataFrame) -> pd.DataFrame:
     codes, so the state is always collapsed to a single unit."""
     fips = df["fips"].replace(CROSSWALK)
     fips = fips.mask(fips.str.startswith("02"), ALASKA)
-    return df.groupby(fips)[COLS].sum()
+    return df.groupby(fips)[[c for c in (*COLS, "best_other") if c in df]].sum()
 
 
 def patch(target: pd.DataFrame, source: pd.DataFrame, prefix: str) -> None:
     """Replace every county whose FIPS code starts with `prefix`."""
     rows = source[source.index.str.startswith(prefix)]
-    target.loc[rows.index, COLS] = rows
+    target.loc[rows.index, COLS] = rows[COLS]
 
 
 def build() -> Results:
@@ -91,7 +96,7 @@ def build() -> Results:
 
     # MIT and McGovern also cover Alaska, Hawaii, DC and Kansas City, so they are
     # the base for president from 2000. Known errors are patched below.
-    alt = {y: results["president", y] for y in (2004, 2012, 2024)}
+    alt = {y: df for (office, y), df in results.items() if office == "president"}
     for year, g in load_mit().groupby("year"):
         results["president", int(year)] = aggregate(g)
     results["president", 2024] = aggregate(load_mcgovern(2024))
@@ -123,6 +128,16 @@ def build() -> Results:
 
     results["senate", 2026] = aggregate(load_2026("Senate"))
     results["house", 2026] = aggregate(load_2026("House"))
+    # The county rows name only the top two candidates, which hides Alaska's
+    # third-placed Democrat. These are the certified statewide totals.
+    results["house", 2026].loc[ALASKA] = [22_734, 136_402, 287_018, 119_899]
+
+    for (office, year), df in results.items():
+        if office == "president" and "best_other" not in df:
+            df["best_other"] = alt[year]["best_other"]
+        other = df["total"] - df["dem"] - df["rep"]
+        # Where candidates are not itemized, treat "other" as one candidate.
+        df["best_other"] = df["best_other"].fillna(other).clip(upper=other)
     return results
 
 
@@ -138,6 +153,14 @@ def find_suspect(results: Results) -> dict[tuple[str, int], list[str]]:
         odd = relative[(relative < 0.6) | (relative > 1.45)].index
         suspect[office, year] = sorted(odd)
     return suspect
+
+
+def county_row(row) -> list[int]:
+    """[dem, rep, total], plus the best other candidate where that affects the
+    ranking and differs from the sum of all others."""
+    other = row.total - row.dem - row.rep
+    votes = [row.dem, row.rep, row.total]
+    return votes + [row.best_other] if other > max(row.best_other, min(row.dem, row.rep)) else votes
 
 
 def main() -> None:
@@ -159,7 +182,7 @@ def main() -> None:
         payload = {
             "fence": float(q3 + 1.5 * (q3 - q1)),
             "national": [int(v) for v in df[COLS].sum()],
-            "counties": {k: v.tolist() for k, v in zip(mapped.index, mapped.values)},
+            "counties": {row.Index: county_row(row) for row in mapped.itertuples()},
             "check": [f for f in suspect[office, year] if f in mapped.index],
         }
         (out / f"{office}-{year}.json").write_text(json.dumps(payload, separators=(",", ":")))

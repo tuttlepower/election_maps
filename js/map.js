@@ -60,13 +60,14 @@
     return cache.get(key);
   }
 
-  // Ranks Democrat, Republican and everyone else (in the Senate and House often
-  // one strong independent). The margin is the winner's lead over second place.
-  function outcome([dem, rep, total]) {
+  // Ranks the Democrat, the Republican and the strongest other candidate, whose
+  // votes are only listed when they differ from the sum of all others in a way
+  // that matters. The margin is the winner's lead over second place.
+  function outcome([dem, rep, total, bestOther = total - dem - rep]) {
     const [first, second] = [
       { party: 'D', hue: 240, votes: dem },
       { party: 'R', hue: 0, votes: rep },
-      { party: 'Other', hue: 130, votes: total - dem - rep },
+      { party: 'Other', hue: 130, votes: bestOther },
     ].sort((a, b) => b.votes - a.votes);
     return { ...first, margin: 100 * (first.votes - second.votes) / total };
   }
@@ -107,6 +108,9 @@
     const { office, year, check } = current;
     const found = [];
     if (NOTES[id]) found.push(NOTES[id]);
+    if (office === 'senate' && year === 2026 && id.startsWith('30')) {
+      found.push('Other includes the independent Seth Bodnar and the Democrat Alani Bankhead (12% statewide), who has no separate county figures here.');
+    }
     if (id === '29095' && ((office === 'house' && year >= 2000 && year < 2026) || (office === 'senate' && year >= 2004 && year < 2024))) {
       found.push('Votes cast in Kansas City are missing from the source.');
     } else if (check.includes(id)) {
@@ -147,7 +151,9 @@
       .on('mouseover', ({ layer }) => {
         clearHover();
         hovered = layer;
-        layer.setStyle({ fillColor: 'orange', fillOpacity: 1 });
+        // Outline only, so the county keeps its result color.
+        layer.setStyle({ color: '#111', weight: 2.5 });
+        layer.bringToFront();
         $('info').textContent = describe(layer);
       })
       .on('mouseout', clearHover);
