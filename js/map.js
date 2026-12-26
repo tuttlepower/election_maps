@@ -1,9 +1,6 @@
 (() => {
   'use strict';
 
-  // The site root, wherever it is hosted and whichever page loaded this script.
-  const ROOT = new URL('..', document.currentScript.src);
-
   // year: [Democratic candidate, Republican candidate]
   const TICKETS = {
     1992: ['Clinton', 'Bush'],
@@ -46,7 +43,7 @@
 
   /* ---------- data ---------- */
 
-  const getJSON = (url) => fetch(new URL(url, ROOT)).then((r) => {
+  const getJSON = (url) => fetch(url).then((r) => {
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
     return r.json();
   });
@@ -194,11 +191,11 @@
 
   /* ---------- controls ---------- */
 
-  const path = (office, year) => new URL(`${office}/${year}/`, ROOT).pathname;
+  const query = (office, year) => `?${office}=${year}`;
   const nearest = (years, year) => years.reduce((best, y) => (Math.abs(y - year) < Math.abs(best - year) ? y : best));
 
   function drawNav({ office, year }) {
-    const link = (o, y, label, on) => `<a href="${path(o, y)}"${on ? ' aria-current="page"' : ''}>${label}</a>`;
+    const link = (o, y, label, on) => `<a href="${query(o, y)}"${on ? ' aria-current="page"' : ''}>${label}</a>`;
     $('offices').innerHTML = Object.entries(OFFICES)
       .map(([o, { label, years }]) => link(o, nearest(years, year), label, o === office)).join('');
     const nav = $('years');
@@ -233,12 +230,14 @@
     $('other').hidden = !Object.values(counties).some((votes) => outcome(votes).party === 'Other');
   }
 
-  // "senate/2026/", or "senate/" for the latest one. The bare site root is DEFAULT.
+  // "?senate=2026", or "?senate" for the latest one.
   function requested() {
-    const [office, year] = location.pathname.slice(ROOT.pathname.length).split('/');
-    const years = OFFICES[office]?.years;
-    if (!years) return DEFAULT;
-    return { office, year: years.includes(Number(year)) ? Number(year) : years[years.length - 1] };
+    const params = new URLSearchParams(location.search);
+    const office = Object.keys(OFFICES).find((o) => params.has(o));
+    if (!office) return DEFAULT;
+    const { years } = OFFICES[office];
+    const year = Number(params.get(office));
+    return { office, year: years.includes(year) ? year : years[years.length - 1] };
   }
 
   // Switch elections in place, but leave new-tab and similar clicks to the browser.
@@ -246,14 +245,8 @@
     const link = event.target.closest('a');
     if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (link.pathname !== location.pathname) history.pushState(null, '', link.href);
+    if (link.search !== location.search) history.pushState(null, '', link.href);
     show();
-  }
-
-  // Older links used "#senate-2026", or "#2016" for president.
-  function upgradeHash() {
-    const [, office = 'president', year] = location.hash.match(/^#(?:([a-z]+)-)?(\d{4})$/) || [];
-    if (OFFICES[office]?.years.includes(Number(year))) history.replaceState(null, '', path(office, year));
   }
 
   const topology = getJSON('data/counties.json');
@@ -291,6 +284,5 @@
   drawKey();
   for (const id of ['offices', 'years']) $(id).addEventListener('click', navigate);
   addEventListener('popstate', show);
-  upgradeHash();
   show();
 })();

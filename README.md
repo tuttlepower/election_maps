@@ -6,7 +6,7 @@ US election results by county on one page: <https://tuttlepower.github.io/electi
 - Senate, 1990–2026
 - House, 1990–2024 (all districts in a county added together)
 
-Hue is the winner, saturation is the lead over second place, and opacity is the number of votes, capped at each election's upper fence (Q3 + 1.5 × IQR). Every election has its own URL, such as `/senate/2026/`; `/senate/` shows the latest one. The old `2016.html`-style pages redirect.
+Hue is the winner, saturation is the lead over second place, and opacity is the number of votes, capped at each election's upper fence (Q3 + 1.5 × IQR). Link to an election with `/?senate=2026`; `/?senate` shows the latest one. The old `2016.html`-style pages redirect.
 
 ## Run locally
 
@@ -17,10 +17,9 @@ The page fetches JSON, so it needs a web server:
 ## Rebuild the data
 
     python scripts/build_results.py                          # data/results/*.json (needs pandas)
-    python scripts/build_pages.py                            # one page per election, copied from index.html
     cd scripts && npm install && node build_geometry.js      # data/counties.json (rarely needed)
 
-To add an election, load it in `scripts/build_results.py`, then extend `OFFICES` (and `TICKETS` for president) in `js/map.js` and run `build_pages.py`. If a source uses a county code the map doesn't have, the build stops; add the code to `CROSSWALK`.
+To add an election, load it in `scripts/build_results.py`, then extend `OFFICES` (and `TICKETS` for president) in `js/map.js`. If a source uses a county code the map doesn't have, the build stops; add the code to `CROSSWALK`.
 
 ## Sources
 
