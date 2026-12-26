@@ -31,6 +31,8 @@
     'house-2026': 'Not final in every state. Some races had only one major party.',
   };
 
+  // The source has no separate votes for Ross Perot, who won most of these.
+  const UNNAMED = { 1992: 'Perot and others', 1996: 'Perot and others' };
   const ALASKA = '02000';
   const ALASKA_DISTRICTS = 40;
   const NOTES = {
@@ -50,23 +52,24 @@
   });
 
   const cache = new Map();
-  function loadResults({ office, year }) {
-    const key = `${office}-${year}`;
-    if (!cache.has(key)) {
-      const request = getJSON(`data/results/${key}.json`);
-      request.catch(() => cache.delete(key)); // allow a retry
-      cache.set(key, request);
+  function load(folder, { office, year }) {
+    const url = `data/${folder}/${office}-${year}.json`;
+    if (!cache.has(url)) {
+      const request = getJSON(url);
+      request.catch(() => cache.delete(url)); // allow a retry
+      cache.set(url, request);
     }
-    return cache.get(key);
+    return cache.get(url);
   }
 
-  // Ranks Democrat, Republican and everyone else (in the Senate and House often
-  // one strong independent). The margin is the winner's lead over second place.
-  function outcome([dem, rep, total]) {
+  // Ranks the Democrat, the Republican and the strongest other candidate, whose
+  // votes are only listed when they differ from the sum of all others in a way
+  // that matters. The margin is the winner's lead over second place.
+  function outcome([dem, rep, total, bestOther = total - dem - rep]) {
     const [first, second] = [
       { party: 'D', hue: 240, votes: dem },
       { party: 'R', hue: 0, votes: rep },
-      { party: 'Other', hue: 130, votes: total - dem - rep },
+      { party: 'Other', hue: 130, votes: bestOther },
     ].sort((a, b) => b.votes - a.votes);
     return { ...first, margin: 100 * (first.votes - second.votes) / total };
   }
@@ -107,6 +110,9 @@
     const { office, year, check } = current;
     const found = [];
     if (NOTES[id]) found.push(NOTES[id]);
+    if (office === 'senate' && year === 2026 && id.startsWith('30')) {
+      found.push('Other includes the Democrat Alani Bankhead (12% statewide), who has no separate county figures here.');
+    }
     if (id === '29095' && ((office === 'house' && year >= 2000 && year < 2026) || (office === 'senate' && year >= 2004 && year < 2024))) {
       found.push('Votes cast in Kansas City are missing from the source.');
     } else if (check.includes(id)) {
@@ -115,23 +121,58 @@
     return found;
   }
 
+  const escape = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const withParty = ([name, party]) => escape(party ? `${name} (${party})` : name);
+
+  // The races on a county's ballot, each with [label, votes] pairs, largest first.
+  function contests(id) {
+    const { names } = current;
+    return ((names && names.counties[id]) || []).map(([race, ...votes]) => {
+      const [title, candidates] = names.races[race];
+      const total = votes.pop();
+      const rows = candidates.map((c, i) => [withParty(c), votes[i]])
+        .filter(([, n]) => n > 0)
+        .sort((a, b) => b[1] - a[1]);
+      return { title, rows, total };
+    });
+  }
+
+  function table(rows, total, otherLabel = 'Other') {
+    const other = total - rows.reduce((sum, [, n]) => sum + n, 0);
+    const line = ([label, n]) => `<tr><td>${label}</td><td>${num(n)}</td><td>${pct(n, total)}</td></tr>`;
+    return `<table>${rows.map(line).join('')}${other > 0 ? line([otherLabel, other]) : ''}` +
+      `<tr><td>Total</td><td>${num(total)}</td><td></td></tr></table>`;
+  }
+
   function popup({ feature }) {
-    const votes = current.counties[feature.id];
+    const { office, year, counties } = current;
+    const votes = counties[feature.id];
     const note = notes(feature.id).map((text) => `<p class="note">${text}</p>`).join('');
-    const title = `<b>${feature.properties.name}</b><br>${OFFICES[current.office].label}, ${current.year}`;
+    const title = `<b>${feature.properties.name}</b><br>${OFFICES[office].label}, ${year}`;
     if (!votes) return `${title}<br>${noResults()}${note}`;
     const [dem, rep, total] = votes;
     const [demName, repName] = partyLabels();
-    const row = (label, n) => `<tr><td>${label}</td><td>${num(n)}</td><td>${pct(n, total)}</td></tr>`;
-    return `${title}<table>${row(demName, dem)}${row(repName, rep)}${row('Other', total - dem - rep)}` +
-      `<tr><td>Total</td><td>${num(total)}</td><td></td></tr></table>${note}`;
+    const parties = [[demName, dem], [repName, rep]];
+    const races = contests(feature.id);
+    if (office === 'president') {
+      const others = races.flatMap(({ rows }) => rows);
+      return title + table([...parties, ...others], total, UNNAMED[year]) + note;
+    }
+    if (races.length === 1) {
+      const [{ title: district, rows }] = races;
+      return `${title}${district ? `, ${district}` : ''}${table(rows, total)}${note}`;
+    }
+    return title + table(parties, total) + note +
+      races.map((race) => `<h3>${race.title}</h3>${table(race.rows, race.total)}`).join('');
   }
 
   function describe({ feature }) {
     const votes = current.counties[feature.id];
     if (!votes) return `${feature.properties.name}: no results`;
     const { party, margin } = outcome(votes);
-    const lead = margin === 0 ? 'tied' : `${party} +${margin.toFixed(1)}`;
+    const races = contests(feature.id);
+    const winner = party === 'Other' && races.length === 1 ? races[0].rows[0][0] : party;
+    const lead = margin === 0 ? 'tied' : `${winner} +${margin.toFixed(1)}`;
     return `${feature.properties.name}: ${lead}, ${num(votes[2])} votes`;
   }
 
@@ -143,15 +184,21 @@
 
   function makeLayer(geojson) {
     return L.geoJSON(geojson, { style, smoothFactor: 0.5 })
-      .bindPopup(popup)
+      .bindPopup(popup, { maxHeight: 320 })
       .on('mouseover', ({ layer }) => {
         clearHover();
         hovered = layer;
-        layer.setStyle({ fillColor: 'orange', fillOpacity: 1 });
-        $('info').textContent = describe(layer);
+        // Outline only, so the county keeps its result color.
+        layer.setStyle({ color: '#111', weight: 2.5 });
+        layer.bringToFront();
+        $('info').innerHTML = describe(layer);
       })
       .on('mouseout', clearHover);
   }
+
+  let openPopup = null;
+  map.on('popupopen', (event) => { openPopup = event.popup; });
+  map.on('popupclose', () => { openPopup = null; });
 
   let shapes;
   // Connecticut replaced its counties with planning regions, and some sources
@@ -258,7 +305,7 @@
     const name = `${year} ${OFFICES[office].label}`;
     drawNav(wanted);
     try {
-      const [results, topo] = await Promise.all([loadResults(wanted), topology]);
+      const [results, topo] = await Promise.all([load('results', wanted), topology]);
       const latest = requested();
       if (office !== latest.office || year !== latest.year) return; // a later click won
       current = { ...wanted, ...results };
@@ -266,10 +313,21 @@
       draw();
       showSummary();
       document.title = `${name} results by county | Muddy Maps`;
+      loadNames(current);
       prefetchNeighbours(wanted);
     } catch (error) {
       console.error(error);
       $('info').textContent = `Could not load the ${name} results. Reload to try again.`;
+    }
+  }
+
+  // Candidate names only matter once a county is clicked, so they follow the map.
+  async function loadNames(election) {
+    try {
+      election.names = await load('candidates', election);
+      if (election === current && openPopup) openPopup.update();
+    } catch (error) {
+      console.error(error); // popups fall back to party totals
     }
   }
 
@@ -279,7 +337,7 @@
     const i = years.indexOf(year);
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 500));
     idle(() => [years[i - 1], years[i + 1]].filter(Boolean)
-      .forEach((y) => loadResults({ office, year: y }).catch(() => {})));
+      .forEach((y) => load('results', { office, year: y }).catch(() => {})));
   }
 
   drawKey();
