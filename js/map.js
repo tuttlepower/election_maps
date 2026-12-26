@@ -27,7 +27,7 @@
     house: 'Some races had only one major party. Alaska and Hawaii are not in the source.',
     'president-1992': 'Alaska, Hawaii and DC are not in the source.',
     'president-1996': 'Alaska, Hawaii and DC are not in the source.',
-    'senate-2026': 'Preliminary: some states are unofficial, and Illinois has only 24 of 102 counties. Includes the Florida and Ohio special elections.',
+    'senate-2026': 'Preliminary: 26 of 35 states, some with counties missing. Ten states, including Colorado and Alaska, are partial counts from November 6.',
   };
 
   const ALASKA = '02000';

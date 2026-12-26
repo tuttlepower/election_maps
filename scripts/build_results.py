@@ -61,18 +61,8 @@ def load_heideman() -> pd.DataFrame:
 
 
 def load_senate_2026() -> pd.DataFrame:
-    raw = pd.read_csv(DATA / "2026_US_Senate_County_Results.csv", dtype={"county_fips": str})
-    towns = pd.read_csv(DATA / "ma_town_county.csv", dtype=str).set_index("town")["county_fips"]
-    is_town = raw["state"] == "MA"
-    names = raw["county"].str.upper()
-    for short, full in {"N.": "NORTH", "S.": "SOUTH", "E.": "EAST", "W.": "WEST"}.items():
-        names = names.str.replace(f"{short} ", f"{full} ", regex=False)
-    fips = raw["county_fips"].mask(is_town, names.map(towns))
-    if (is_town & fips.isna()).any():
-        raise ValueError(f"MA towns without a county: {raw.loc[is_town & fips.isna(), 'county'].tolist()}")
-    raw["fips"] = fips.mask(raw["state"] == "AK", ALASKA).fillna("")
-    return raw.rename(columns={"dem_votes": "dem", "rep_votes": "rep",
-                               "total_votes": "total"})[["fips", *COLS]]
+    """Written by fetch_senate_2026.py."""
+    return pd.read_csv(DATA / "senate_2026.csv", dtype={"fips": str})[["fips", *COLS]]
 
 
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:
