@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2004 House results by county | Muddy Maps</title>
+<meta name="description" content="2004 House election results for every US county, shaded by margin and number of votes.">
+<meta property="og:image" content="https://raw.githubusercontent.com/tuttlepower/VotingMap/master/VoteMap.PNG">
+<link rel="icon" href="https://raw.githubusercontent.com/tuttlepower/tuttlepower/master/Resources/Images/facelighting.png">
+<link rel="preload" href="../../data/counties.json" as="fetch" crossorigin>
+<link rel="preload" href="../../data/results/house-2004.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="../../vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="../../css/map.css">
+<script src="../../vendor/leaflet/leaflet.js" defer></script>
+<script src="../../vendor/topojson-client.min.js" defer></script>
+<script src="../../js/map.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>Muddy Maps</h1>
+  <nav id="offices" aria-label="Office"></nav>
+  <nav id="years" aria-label="Election year"></nav>
+  <p id="national" aria-live="polite"></p>
+  <p id="caveat"></p>
+</header>
+<main>
+  <div id="map"></div>
+  <div id="info" class="panel">Loading…</div>
+  <figure id="legend" class="panel">
+    <div class="row">
+      <canvas id="key" width="100" height="100" role="img" aria-label="Colour key: blue to red shows margin, pale to solid shows number of votes"></canvas>
+      <div class="votes"><span>0</span><b>Votes</b><span id="fence"></span></div>
+    </div>
+    <div class="margin"><span>D +100</span><b>Margin</b><span>R +100</span></div>
+    <div id="other" hidden>Green: independent or other won</div>
+  </figure>
+</main>
+</body>
+</html>
