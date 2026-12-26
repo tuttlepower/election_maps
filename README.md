@@ -1,8 +1,12 @@
 # Muddy Maps
 
-US presidential results by county, 2000–2024, on one page: <https://tuttlepower.github.io/election_maps/>
+US election results by county on one page: <https://tuttlepower.github.io/election_maps/>
 
-Hue is the winner, saturation is the margin, and opacity is the number of votes, capped at each year's upper fence (Q3 + 1.5 × IQR). Link to a year with a hash, such as `/#2016`. The old `2016.html`-style pages redirect there.
+- President, 1992–2024
+- Senate, 1990–2026
+- House, 1990–2024 (all districts in a county added together)
+
+Hue is the winner, saturation is the lead over second place, and opacity is the number of votes, capped at each election's upper fence (Q3 + 1.5 × IQR). Link to an election with a hash, such as `/#senate-2026`. `/#2016` means president, and the old `2016.html`-style pages redirect there.
 
 ## Run locally
 
@@ -15,20 +19,41 @@ The page fetches JSON, so it needs a web server:
     python scripts/build_results.py                          # data/results/*.json (needs pandas)
     cd scripts && npm install && node build_geometry.js      # data/counties.json (rarely needed)
 
-To add an election, load it in `scripts/build_results.py` and add the year and candidates to `ELECTIONS` in `js/map.js`.
+To add an election, load it in `scripts/build_results.py`, then extend `OFFICES` (and `TICKETS` for president) in `js/map.js`. If a source uses a county code the map doesn't have, the build stops; add the code to `CROSSWALK`.
 
 ## Sources
 
-- 2000–2020: [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/VOQCHQ)
-- 2024, and Vermont in 2020: [Tony McGovern](https://github.com/tonmcg/US_County_Level_Election_Results_08-24) (MIT License), compiled from news sites and not authoritative
+- President 2000–2020: [MIT Election Data and Science Lab](https://doi.org/10.7910/DVN/VOQCHQ)
+- President 2024, and Vermont in 2020: [Tony McGovern](https://github.com/tonmcg/US_County_Level_Election_Results_08-24) (MIT License)
+- President 1992–1996, Senate and House 1990–2024, and the patches listed below: Paul Heideman, [U.S. county-level election results, 1990–2024, v1.0.0](https://doi.org/10.5281/zenodo.22976553) (CC BY 4.0; columns trimmed)
+- Senate 2026: [brysonkloesel-cmyk/senate-2026-county-shifts](https://github.com/brysonkloesel-cmyk/senate-2026-county-shifts) at commit `0aacd76`, compiled from state election offices, MIT, OpenElections and unofficial feeds. The repository states no license. `source_type` in `data/2026_US_Senate_County_Results.csv` says how final each county is.
 - Boundaries: Census Bureau, via [us-atlas](https://github.com/topojson/us-atlas) and [us-atlas-2023](https://github.com/severo/us-atlas-2023)
 - [Original inspiration](https://twitter.com/BCKesso/status/1184979464847007744?s=20)
 
 ## Data notes
 
-- Alaska reports by State House district, so it is one statewide shape. Its opacity uses average votes per district. Its 2004 result and 2024 total are the statewide figures, because the source rows are wrong or incomplete.
-- Connecticut uses planning regions instead of counties from 2024.
-- MIT's 2020 Vermont county rows are inconsistent with every other year, so that state comes from the 2024 source's 2020 file.
-- Kansas City, MO is included in Jackson County, Bedford city, VA in Bedford County, and Kalawao County, HI in Maui.
-- MIT's 2012 votes for Tolland County, CT look too low (46,588, against about 75,000 in 2008 and 2016). They are shown as published.
-- Votes with no county, such as statewide write-ins, count in the national totals only.
+Coverage
+
+- 2026 Senate results are preliminary. Illinois has 24 of 102 counties.
+- Alaska, Hawaii and DC are missing before 2000 and from the Senate and House, except Alaska in the 2026 Senate race.
+- Senate special elections are left out, except Florida and Ohio in 2026.
+- House results are missing for a few states in the 1990s (Pennsylvania 1990 and 1992, Texas 1990, Michigan and Mississippi 1996, Ohio 1998) and wherever an unopposed seat had no ballot.
+
+Geography
+
+- Alaska reports by State House district, so it is one statewide shape. Its opacity uses average votes per district.
+- Connecticut uses planning regions instead of counties for president in 2024.
+- Renamed and merged counties are mapped to today's county by `CROSSWALK`.
+
+Corrections, all in `scripts/build_results.py`
+
+- President 2004: Alaska uses the statewide result; Maine and Mississippi come from Heideman.
+- President 2012: Tolland County, CT comes from Heideman.
+- President 2020: Vermont comes from McGovern.
+- President 2024: Oregon comes from Heideman, and Alaska uses the certified total.
+- President 1992 and 1996: St. Louis County, MO had doubled totals, so third-party votes there are unknown.
+- Senate and House 2016: King County, WA is regrouped by candidate because party labels were missing.
+- Senate and House 2018: New Castle County, DE is blank because only write-ins were recorded.
+- Senate 2024: Kansas City is added to Jackson County, MO. Other Senate races from 2004 and House races from 2000 leave the city out.
+
+The popup warns when a county's vote count is out of line with its usual turnout. Those rows are shown as published.
